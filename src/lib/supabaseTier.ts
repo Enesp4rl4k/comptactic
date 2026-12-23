@@ -29,5 +29,5 @@ export const presenceTiming = () => {
   }
 }
 
-/** Room title/policy: polling instead of postgres_changes saves Realtime quota on Free. */
-export const roomMetaPollMs = () => (isSupabaseFreeTier() ? 45_000 : 0)
+/** Room title/policy poll interval. */
+export const roomMetaPollMs = () => (isSupabaseFreeTier() ? 45_000 : 8_000)

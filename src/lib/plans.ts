@@ -63,7 +63,7 @@ export async function duplicatePlan(id: string): Promise<string> {
   return createPlan(`${title} (copy)`, data)
 }
 
-// --- short share links (public, anyone can create/read by id) ---
+// --- short share links (signed-in users create; anyone holding the id can read) ---
 
 export async function createShare(data: BoardSnapshot, expiresInDays = 30): Promise<string> {
   const sb = client()
@@ -79,7 +79,7 @@ export async function createShare(data: BoardSnapshot, expiresInDays = 30): Prom
 
 export async function getShare(id: string): Promise<BoardSnapshot | null> {
   if (!supabase) return null
-  const { data, error } = await supabase.from('shares').select('data').eq('id', id).single()
+  const { data, error } = await supabase.rpc('get_share', { p_id: id })
   if (error) return null
-  return data.data as BoardSnapshot
+  return (data as BoardSnapshot | null) ?? null
 }

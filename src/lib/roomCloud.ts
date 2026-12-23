@@ -1,5 +1,6 @@
 import { supabase, isSupabaseConfigured } from './supabase'
 import { roomMetaPollMs } from './supabaseTier'
+import { roomOwnerKey } from './roomKey'
 import type { RoomPolicy } from './roomPolicy'
 
 export interface RoomMeta {
@@ -14,75 +15,44 @@ function client() {
   return supabase
 }
 
+interface CloudRoom {
+  id: string
+  title: string | null
+  policy: RoomPolicy | null
+  policy_version: number | null
+}
+
 export async function fetchRoomMeta(roomId: string): Promise<RoomMeta | null> {
   const sb = client()
   if (!sb) return null
-  const { data, error } = await sb.from('rooms').select('id, title, policy, policy_version').eq('id', roomId).maybeSingle()
+  const { data, error } = await sb.rpc('get_room', { p_room_id: roomId }).maybeSingle<CloudRoom>()
   if (error || !data) return null
-  const policy = data.policy as RoomPolicy | null
   return {
     id: data.id,
     title: data.title ?? 'Untitled room',
-    policy: policy?.roomId ? policy : null,
+    policy: data.policy?.roomId ? data.policy : null,
     policyVersion: Number(data.policy_version) || 0,
   }
 }
 
+/** Only the browser that created the room holds its key; others cannot change title or policy. */
 export async function upsertRoomTitle(roomId: string, title: string): Promise<void> {
   const sb = client()
-  if (!sb) return
-  const t = title.trim() || 'Untitled room'
-  await sb.from('rooms').upsert({ id: roomId, title: t, updated_at: new Date().toISOString() }, { onConflict: 'id' })
+  const key = roomOwnerKey(roomId)
+  if (!sb || !key) return
+  await sb.rpc('save_room', { p_room_id: roomId, p_owner_key: key, p_title: title.trim() || 'Untitled room' })
 }
 
 export async function upsertRoomPolicy(policy: RoomPolicy): Promise<void> {
   const sb = client()
-  if (!sb) return
-  await sb.from('rooms').upsert(
-    {
-      id: policy.roomId,
-      policy,
-      policy_version: policy.version,
-      updated_at: new Date().toISOString(),
-    },
-    { onConflict: 'id' },
-  )
+  const key = roomOwnerKey(policy.roomId)
+  if (!sb || !key) return
+  await sb.rpc('save_room', { p_room_id: policy.roomId, p_owner_key: key, p_policy: policy })
 }
 
-/** Realtime postgres_changes (Pro-friendly). On Free, use pollRoomMeta instead. */
+/** Direct table reads are closed (so rooms cannot be listed), which rules out postgres_changes: poll. */
 export function subscribeRoomMeta(roomId: string, onChange: (meta: RoomMeta) => void): () => void {
-  const pollMs = roomMetaPollMs()
-  if (pollMs > 0) return pollRoomMeta(roomId, onChange, pollMs)
-
-  const sb = client()
-  if (!sb) return () => {}
-
-  const channel = sb
-    .channel('room-meta:' + roomId)
-    .on(
-      'postgres_changes',
-      { event: '*', schema: 'public', table: 'rooms', filter: `id=eq.${roomId}` },
-      (payload) => {
-        const row = payload.new as {
-          id: string
-          title: string
-          policy: RoomPolicy
-          policy_version: number
-        } | null
-        if (!row?.id) return
-        onChange({
-          id: row.id,
-          title: row.title ?? 'Untitled room',
-          policy: row.policy?.roomId ? row.policy : null,
-          policyVersion: Number(row.policy_version) || 0,
-        })
-      },
-    )
-    .subscribe()
-
-  return () => {
-    void sb.removeChannel(channel)
-  }
+  return pollRoomMeta(roomId, onChange, roomMetaPollMs())
 }
 
 /** Poll room row on an interval (saves Realtime quota on Free). */

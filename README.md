@@ -44,8 +44,19 @@ Run `supabase/schema.sql` in the Supabase SQL editor. For existing projects, als
 - `supabase/migrations/002_shares_hardening.sql`
 - `supabase/migrations/003_rooms_and_versions.sql` — server room title, member policy sync, and append-only save history per room
 - `supabase/migrations/004_trim_room_versions.sql` — keeps only the latest 12 saves per room (recommended on **Free**)
+- `supabase/migrations/007_lock_access_log.sql` — closes the old room access log (only matters if 005 was ever applied)
+- `supabase/migrations/008_room_capability.sql` — **required**: rooms, history and share links are readable only with their id; only the creator can change or delete a room
+
+Do not run `005`/`006` on a new project; the app no longer keeps an access log.
 
 Without `003`, collab still works via BroadcastChannel; room policy/history fall back to browser `localStorage` where implemented.
+
+### Data and privacy
+
+- The app does not record visitors' IP address, location, device details or email in rooms or logs.
+- Room state holds what people type (nicknames, squad names, notes) plus random member ids.
+- Live rooms also connect peer to peer (WebRTC, discovered through public BitTorrent trackers), so people in the same room can learn each other's IP address.
+- Map images and fonts load from jsDelivr and Google Fonts.
 
 ### Supabase Free (no Pro)
 
@@ -77,7 +88,7 @@ npm run test:e2e
 - **Edit link:** `?room=` + optional `?s=` short id — live sync for editors.
 - **View-only:** add `&view=1`.
 - **Discord embed:** add `&embed=1` for a minimal map-only view (combine with `&view=1` for read-only).
-- Short shares (`?s=`) require sign-in when Supabase RLS migration is applied (30-day expiry by default).
+- Creating a short share (`?s=`) requires sign-in; anyone with the link can open it (30-day expiry by default).
 
 ## License
 
