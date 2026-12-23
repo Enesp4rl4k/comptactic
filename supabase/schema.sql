@@ -47,7 +47,7 @@ create policy "plans_delete_own" on public.plans
   for delete using (auth.uid() = user_id);
 
 -- ----------------------------------------------------------------------------
--- Short share links: anyone can create a share and read one by id (like a paste).
+-- Short share links: signed-in users create; anyone holding the id can read it.
 -- ----------------------------------------------------------------------------
 create table if not exists public.shares (
   id text primary key,
@@ -59,9 +59,9 @@ create table if not exists public.shares (
 
 alter table public.shares enable row level security;
 
+-- No select policy: shares are read one at a time through get_share()
+-- (migrations/008_room_capability.sql), so they cannot be listed.
 drop policy if exists "shares_read" on public.shares;
-create policy "shares_read" on public.shares
-  for select using (expires_at is null or expires_at > now());
 
 drop policy if exists "shares_insert" on public.shares;
 create policy "shares_insert" on public.shares
@@ -76,7 +76,7 @@ on conflict (id) do nothing;
 
 drop policy if exists "plan_images_read" on storage.objects;
 create policy "plan_images_read" on storage.objects
-  for select using (bucket_id = 'plan-images');
+  for select using (bucket_id = 'plan-images' and (storage.foldername(name))[1] = auth.uid()::text);
 
 drop policy if exists "plan_images_insert" on storage.objects;
 create policy "plan_images_insert" on storage.objects

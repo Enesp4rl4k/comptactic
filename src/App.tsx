@@ -32,11 +32,8 @@ import CollabBanner from './components/CollabBanner'
 import CollabDisconnectBanner from './components/CollabDisconnectBanner'
 import RoomHistoryModal from './components/RoomHistoryModal'
 import RoomMembersModal from './components/RoomMembersModal'
-import AdminPanel from './components/AdminPanel'
 import { fetchRoomMeta, subscribeRoomMeta, upsertRoomTitle, isRoomCloudEnabled } from './lib/roomCloud'
 import { appendRoomVersion } from './lib/roomVersions'
-import { logRoomAccess } from './lib/roomAccessLog'
-import { isAdminUnlocked, unlockAdmin } from './lib/adminAccess'
 import { usePresence } from './lib/presence'
 import type { BoardSnapshot } from './types'
 import { useBoardStore } from './store/useBoardStore'
@@ -64,11 +61,6 @@ export default function App() {
   const [roomId, setRoomId] = useState<string | null>(() => resolveInitialRoomId())
   const [membersOpen, setMembersOpen] = useState(false)
   const [historyOpen, setHistoryOpen] = useState(false)
-  // ?admin=1 auto-opens the panel, but only when the gate is already satisfied
-  // (open gate or unlocked this session) — never prompt during render.
-  const [adminOpen, setAdminOpen] = useState(
-    () => new URLSearchParams(window.location.search).get('admin') === '1' && isAdminUnlocked(),
-  )
   const [roomTitle, setRoomTitle] = useState('Untitled room')
   const search = useMemo(() => new URLSearchParams(window.location.search), [roomId])
   const urlViewOnly = search.get('view') === '1'
@@ -112,7 +104,7 @@ export default function App() {
   // Realtime collaboration (adaptive sync in useCollabSync)
   useCollabSync(roomId ?? '', readOnly)
 
-  // presence: join the room, default the display name from the signed-in email.
+  // presence: join the room.
   // The client that created the room (no ?room in the URL) is the host; the flag
   // is persisted per-room so a refresh keeps host rights.
   useEffect(() => {
@@ -125,34 +117,6 @@ export default function App() {
     const stop = usePresence.getState().start(roomId)
     return stop
   }, [roomId])
-  useEffect(() => {
-    const p = usePresence.getState()
-    if (!p.name && user?.email) p.setName(user.email.split('@')[0])
-  }, [user])
-
-  // Record one access-log row per room join so the Admin panel can show who
-  // opened the room (and flag guests / external link sources = possible leaks).
-  useEffect(() => {
-    if (!roomId) return
-    const p = usePresence.getState()
-    void logRoomAccess({
-      roomId,
-      memberId: p.myId,
-      memberName: p.name || (user?.email?.split('@')[0] ?? 'Guest'),
-      role: p.host ? 'host' : p.myRole,
-      isHost: p.host,
-      viewOnly: urlViewOnly,
-      authUserId: user?.id ?? null,
-      authEmail: user?.email ?? null,
-    })
-    // Re-log per room and per identity change; logRoomAccess dedupes within a session.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [roomId, user?.id, urlViewOnly])
-
-  const openAdmin = () => {
-    if (unlockAdmin()) setAdminOpen(true)
-  }
-
   useEffect(() => {
     if (!roomId) return
     let unsubMeta = () => {}
@@ -343,7 +307,7 @@ export default function App() {
     const label = roomTitle.trim() || currentTitle || 'Save'
     try {
       if (roomId) {
-        await appendRoomVersion(roomId, label, snap, user?.id ?? null)
+        await appendRoomVersion(roomId, label, snap)
       }
       if (!isSupabaseConfigured) {
         flash(roomId ? 'Room checkpoint saved (local)' : 'Cloud saving is not configured')
@@ -561,7 +525,7 @@ export default function App() {
           <OnlineBar onOpenMembers={() => setMembersOpen(true)} />
           <div className="mx-1 h-6 w-px bg-edge" />
           {user ? (
-            <UserMenu email={user.email ?? 'Account'} onSignOut={() => signOut()} onOpenAdmin={openAdmin} />
+            <UserMenu email={user.email ?? 'Account'} onSignOut={() => signOut()} />
           ) : (
             <button className="btn btn-primary" onClick={() => setAuthOpen(true)}>Sign in</button>
           )}
@@ -651,8 +615,6 @@ export default function App() {
         }}
       />
       )}
-
-      <AdminPanel open={adminOpen} currentRoomId={roomId} onClose={() => setAdminOpen(false)} />
 
       <nav className="sm:hidden shrink-0 flex border-t border-edge bg-panel/95 backdrop-blur-md">
         <MobileTab active={view === 'board'} onClick={() => setView('board')} label="Board" />
@@ -875,7 +837,7 @@ function RoomCodeChip({ roomId, onCopy }: { roomId: string; onCopy: () => void }
   )
 }
 
-function UserMenu({ email, onSignOut, onOpenAdmin }: { email: string; onSignOut: () => void; onOpenAdmin: () => void }) {
+function UserMenu({ email, onSignOut }: { email: string; onSignOut: () => void }) {
   const [open, setOpen] = useState(false)
   const anchorRef = useRef<HTMLButtonElement>(null)
   const initial = email.trim().charAt(0).toUpperCase() || 'U'
@@ -894,16 +856,6 @@ function UserMenu({ email, onSignOut, onOpenAdmin }: { email: string; onSignOut:
       </button>
       <DropdownMenuPortal open={open} onClose={() => setOpen(false)} anchorRef={anchorRef} className="w-56">
         <div className="dropdown-label truncate">{email}</div>
-        <button
-          type="button"
-          onClick={() => {
-            setOpen(false)
-            onOpenAdmin()
-          }}
-          className="dropdown-item"
-        >
-          Admin · room access
-        </button>
         <button
           type="button"
           onClick={() => {
