@@ -19,7 +19,18 @@ export interface RoomVersionRow {
   label: string
   data: BoardSnapshot
   createdAt: string
-  createdBy?: string | null
+}
+
+interface CloudRow {
+  id: string
+  room_id: string
+  label: string
+  data: BoardSnapshot
+  created_at: string
+}
+
+function fromCloud(r: CloudRow): RoomVersionRow {
+  return { id: r.id, roomId: r.room_id, label: r.label, data: r.data, createdAt: r.created_at }
 }
 
 function loadLocal(roomId: string): RoomVersionRow[] {
@@ -41,7 +52,6 @@ export async function appendRoomVersion(
   roomId: string,
   label: string,
   data: BoardSnapshot,
-  createdBy?: string | null,
 ): Promise<RoomVersionRow> {
   const row: RoomVersionRow = {
     id: nanoid(12),
@@ -49,32 +59,13 @@ export async function appendRoomVersion(
     label: label.trim() || 'Save',
     data: structuredClone(isSupabaseConfigured ? snapshotForCloud(data) : data),
     createdAt: new Date().toISOString(),
-    createdBy: createdBy ?? null,
   }
 
   if (supabase && isSupabaseConfigured) {
-    await supabase.from('rooms').upsert({ id: roomId }, { onConflict: 'id' })
-    const { data: auth } = await supabase.auth.getUser()
     const { data: inserted, error } = await supabase
-      .from('room_versions')
-      .insert({
-        room_id: roomId,
-        label: row.label,
-        data: snapshotForCloud(row.data),
-        created_by: auth.user?.id ?? null,
-      })
-      .select('id, room_id, label, data, created_at, created_by')
-      .single()
-    if (!error && inserted) {
-      return {
-        id: inserted.id,
-        roomId: inserted.room_id,
-        label: inserted.label,
-        data: inserted.data as BoardSnapshot,
-        createdAt: inserted.created_at,
-        createdBy: inserted.created_by,
-      }
-    }
+      .rpc('save_room_version', { p_room_id: roomId, p_label: row.label, p_data: snapshotForCloud(row.data) })
+      .maybeSingle<CloudRow>()
+    if (!error && inserted) return fromCloud(inserted)
   }
 
   const next = [row, ...loadLocal(roomId)]
@@ -84,22 +75,9 @@ export async function appendRoomVersion(
 
 export async function listRoomVersions(roomId: string): Promise<RoomVersionRow[]> {
   if (supabase && isSupabaseConfigured) {
-    const { data, error } = await supabase
-      .from('room_versions')
-      .select('id, room_id, label, data, created_at, created_by')
-      .eq('room_id', roomId)
-      .order('created_at', { ascending: false })
-      .limit(localMax())
-    if (!error && data?.length) {
-      return data.map((r) => ({
-        id: r.id,
-        roomId: r.room_id,
-        label: r.label,
-        data: r.data as BoardSnapshot,
-        createdAt: r.created_at,
-        createdBy: r.created_by,
-      }))
-    }
+    const { data, error } = await supabase.rpc('list_room_versions', { p_room_id: roomId, p_limit: localMax() })
+    const rows = data as CloudRow[] | null
+    if (!error && rows?.length) return rows.map(fromCloud)
   }
   return loadLocal(roomId).sort((a, b) => b.createdAt.localeCompare(a.createdAt))
 }
@@ -107,21 +85,9 @@ export async function listRoomVersions(roomId: string): Promise<RoomVersionRow[]
 export async function getRoomVersion(versionId: string, roomId: string): Promise<RoomVersionRow | null> {
   if (supabase && isSupabaseConfigured) {
     const { data, error } = await supabase
-      .from('room_versions')
-      .select('id, room_id, label, data, created_at, created_by')
-      .eq('id', versionId)
-      .eq('room_id', roomId)
-      .maybeSingle()
-    if (!error && data) {
-      return {
-        id: data.id,
-        roomId: data.room_id,
-        label: data.label,
-        data: data.data as BoardSnapshot,
-        createdAt: data.created_at,
-        createdBy: data.created_by,
-      }
-    }
+      .rpc('get_room_version', { p_room_id: roomId, p_version_id: versionId })
+      .maybeSingle<CloudRow>()
+    if (!error && data) return fromCloud(data)
   }
   return loadLocal(roomId).find((v) => v.id === versionId) ?? null
 }
