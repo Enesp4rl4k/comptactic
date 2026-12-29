@@ -1,0 +1,7 @@
+# Room and share links are kept out of search with "noindex", not with Disallow:
+# a blocked URL is never fetched, so its noindex would never be read, and link
+# preview bots that obey robots.txt would show no card.
+User-agent: *
+Allow: /
+
+Sitemap: https://comptactic.vercel.app/sitemap.xml

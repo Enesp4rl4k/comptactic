@@ -12,7 +12,34 @@
       rel="stylesheet"
     />
     <link rel="preload" href="/home/joinsquad-1-wetlands.jpg" as="image" />
-    <title>CompTactic</title>
+    <!-- Title and description wording: proposal, awaiting the owner's approval. -->
+    <title>CompTactic — Squad tactics planner (fan-made)</title>
+    <meta name="description" content="Free browser tool to plan Squad matches with your team: draw on maps, range rings, line-ups, live shared rooms, PDF/PNG export. Fan-made, not affiliated with Offworld." />
+    <link rel="canonical" href="https://comptactic.vercel.app/" />
+    <meta name="theme-color" content="#09090b" />
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content="CompTactic — Squad tactics planner (fan-made)" />
+    <meta property="og:description" content="Free browser tool to plan Squad matches with your team: draw on maps, range rings, line-ups, live shared rooms, PDF/PNG export. Fan-made, not affiliated with Offworld." />
+    <meta property="og:url" content="https://comptactic.vercel.app/" />
+    <meta property="og:image" content="https://comptactic.vercel.app/og-image.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="CompTactic logo" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="CompTactic — Squad tactics planner (fan-made)" />
+    <meta name="twitter:description" content="Free browser tool to plan Squad matches with your team: draw on maps, range rings, line-ups, live shared rooms, PDF/PNG export. Fan-made, not affiliated with Offworld." />
+    <meta name="twitter:image" content="https://comptactic.vercel.app/og-image.png" />
+    <script>
+      // Room and share links are not for search engines. Only crawlers that run JavaScript
+      // see this; for ?room= and ?s= vercel.json also sends an X-Robots-Tag header.
+      if (/[?&](room|s|embed|view)=/.test(location.search) || /plan=/.test(location.hash)) {
+        var robots = document.createElement('meta')
+        robots.name = 'robots'
+        robots.content = 'noindex'
+        document.head.appendChild(robots)
+        document.querySelector('link[rel="canonical"]').remove()
+      }
+    </script>
     <script>
       try {
         var t = localStorage.getItem('comptactic-ui-theme')
